@@ -46,17 +46,17 @@ jobs:
         run: scripts/bundle.sh
       - name: Verify bundle
         run: |
-          APP="target/release/Live Captions.app"
+          APP="target/release/CapLive.app"
           codesign --verify --strict "$APP"
           plutil -lint "$APP/Contents/Info.plist"
           # Info.plist must also be embedded in the bare binary (needed for `cargo run`).
-          otool -s __TEXT __info_plist "$APP/Contents/MacOS/live-captions" | grep -q Contents
+          otool -s __TEXT __info_plist "$APP/Contents/MacOS/caplive" | grep -q Contents
           # No microphone entitlement/usage string may ever appear.
           ! grep -q NSMicrophoneUsageDescription "$APP/Contents/Info.plist"
           # Only the expected system frameworks are linked: no network/ML libraries.
-          otool -L "$APP/Contents/MacOS/live-captions"
+          otool -L "$APP/Contents/MacOS/caplive"
       - uses: actions/upload-artifact@v7
         with:
-          name: Live-Captions-macos-unsigned
-          path: target/release/Live Captions.app
+          name: CapLive-macos-unsigned
+          path: target/release/CapLive.app
           if-no-files-found: error

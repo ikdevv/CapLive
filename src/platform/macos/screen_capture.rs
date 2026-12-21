@@ -43,7 +43,7 @@ struct SinkIvars {
 
 define_class!(
     #[unsafe(super(NSObject))]
-    #[name = "LCAudioSink"]
+    #[name = "CapLiveAudioSink"]
     #[ivars = SinkIvars]
     struct AudioSink;
 
@@ -119,7 +119,7 @@ impl Capture {
                 &config,
                 Some(ProtocolObject::from_ref(&*sink)),
             );
-            let queue = DispatchQueue::new("live-captions.system-audio", None);
+            let queue = DispatchQueue::new("caplive.system-audio", None);
             stream
                 .addStreamOutput_type_sampleHandlerQueue_error(
                     ProtocolObject::from_ref(&*sink),

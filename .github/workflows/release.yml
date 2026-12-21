@@ -18,11 +18,11 @@ jobs:
       - run: scripts/bundle.sh
       - name: Package
         # ditto keeps permissions, symlinks and the code signature intact (unlike upload-artifact).
-        run: ditto -c -k --keepParent "target/release/Live Captions.app" "Live-Captions-${GITHUB_REF_NAME}-macos-arm64.zip"
+        run: ditto -c -k --keepParent "target/release/CapLive.app" "CapLive-${GITHUB_REF_NAME}-macos-arm64.zip"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --prerelease --verify-tag \
             --title "$GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md \
-            "Live-Captions-${GITHUB_REF_NAME}-macos-arm64.zip"
+            "CapLive-${GITHUB_REF_NAME}-macos-arm64.zip"

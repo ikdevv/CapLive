@@ -16,7 +16,7 @@ extern "C" {
 
 pub const SCREEN_DENIED: &str = "Screen & System Audio Recording access is required to hear system audio \
 (no video is captured). Allow it in System Settings → Privacy & Security → Screen & System Audio Recording, \
-then restart Live Captions.";
+then restart CapLive.";
 
 /// Shows the system prompt the first time. macOS only applies a fresh grant to a new process,
 /// so a `false` here means "grant it, then relaunch".

@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleIdentifier</key><string>dev.livecaptions.app</string>
-    <key>CFBundleName</key><string>Live Captions</string>
-    <key>CFBundleDisplayName</key><string>Live Captions</string>
-    <key>CFBundleExecutable</key><string>live-captions</string>
+    <key>CFBundleIdentifier</key><string>dev.caplive.app</string>
+    <key>CFBundleName</key><string>CapLive</string>
+    <key>CFBundleDisplayName</key><string>CapLive</string>
+    <key>CFBundleExecutable</key><string>caplive</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>0.0.1</string>
     <key>CFBundleShortVersionString</key><string>0.0.1</string>
@@ -15,6 +15,6 @@
          prompted by the system itself. There is deliberately NO NSMicrophoneUsageDescription:
          the app never opens the microphone. -->
     <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Live Captions transcribes the audio playing on your Mac. Recognition runs entirely on this device; no audio or text leaves it.</string>
+    <string>CapLive transcribes the audio playing on your Mac. Recognition runs entirely on this device; no audio or text leaves it.</string>
 </dict>
 </plist>

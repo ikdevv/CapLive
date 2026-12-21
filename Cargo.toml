@@ -1,9 +1,9 @@
 [package]
-name = "live-captions"
+name = "caplive"
 version = "0.0.1"
 edition = "2021"
 license = "MIT"
-description = "Fully offline macOS Live Captions: ScreenCaptureKit system audio + Apple on-device speech recognition, UI in Slint"
+description = "CapLive: fully offline macOS live captions. ScreenCaptureKit system audio + Apple on-device speech recognition, UI in Slint"
 publish = false
 
 [dependencies]

@@ -1,4 +1,4 @@
-# Live Captions
+# CapLive
 
 A small, fully offline macOS app that shows live captions for **whatever your Mac is playing**,
 for people who are deaf or hard of hearing.
@@ -69,7 +69,7 @@ src/platform/macos/      screen_capture.rs  SCStream audio-only session
                          window.rs          NSWindow level / all Spaces for the floating window
 src/platform/unsupported.rs   non-macOS: returns an honest error, never fakes capture
 resources/Info.plist     usage strings, LSMinimumSystemVersion 26.0
-scripts/bundle.sh        builds "Live Captions.app" (ad-hoc signed)
+scripts/bundle.sh        builds "CapLive.app" (ad-hoc signed)
 ```
 
 Deviations from the suggested layout: no `audio/` buffer module (ScreenCaptureKit buffers go
@@ -105,8 +105,8 @@ and the OS reports its real version), Rust stable (`rustup`).
 
 ```sh
 cargo run --release          # quick run; permissions are attributed to your terminal app
-scripts/bundle.sh            # builds target/release/Live Captions.app (recommended)
-open "target/release/Live Captions.app"
+scripts/bundle.sh            # builds target/release/CapLive.app (recommended)
+open "target/release/CapLive.app"
 ```
 
 `build.rs` embeds `resources/Info.plist` into the binary so even `cargo run` has the Speech
