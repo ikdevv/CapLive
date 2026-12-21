@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>dev.livecaptions.app</string>
+    <key>CFBundleName</key><string>Live Captions</string>
+    <key>CFBundleDisplayName</key><string>Live Captions</string>
+    <key>CFBundleExecutable</key><string>live-captions</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleVersion</key><string>0.1.0</string>
+    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>LSMinimumSystemVersion</key><string>26.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <!-- Only Speech Recognition has a usage string. Screen & System Audio Recording is
+         prompted by the system itself. There is deliberately NO NSMicrophoneUsageDescription:
+         the app never opens the microphone. -->
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Live Captions transcribes the audio playing on your Mac. Recognition runs entirely on this device; no audio or text leaves it.</string>
+</dict>
+</plist>

@@ -1,0 +1,58 @@
+import { Caption, CaptionDisplay } from "components/caption_display.slint";
+import { CaptionControls } from "components/caption_controls.slint";
+import { StatusIndicator, CaptureState } from "components/status_indicator.slint";
+import { FloatingWindow } from "floating.slint";
+
+export { Caption, CaptureState, FloatingWindow }
+
+export component MainWindow inherits Window {
+    title: "Live Captions";
+    background: #14171c;
+    min-width: 480px;
+    min-height: 320px;
+    preferred-width: 760px;
+    preferred-height: 520px;
+
+    in property <[Caption]> captions;
+    in property <CaptureState> state: CaptureState.idle;
+    in property <string> status: "Idle";
+    in-out property <length> caption-font-size: 28px;
+
+    callback start();
+    callback stop();
+    callback clear();
+    callback toggle-floating();
+    callback font-size-changed(length);
+    changed caption-font-size => { root.font-size-changed(root.caption-font-size); }
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 10px;
+
+        CaptionControls {
+            can-start: root.state == CaptureState.idle || root.state == CaptureState.error;
+            can-stop: root.state == CaptureState.running || root.state == CaptureState.starting;
+            can-clear: root.captions.length > 0;
+            font-size <=> root.caption-font-size;
+            start-clicked => { root.start(); }
+            stop-clicked => { root.stop(); }
+            clear-clicked => { root.clear(); }
+            toggle-floating => { root.toggle-floating(); }
+        }
+
+        Rectangle {
+            border-radius: 6px;
+            clip: true;
+            CaptionDisplay {
+                captions: root.captions;
+                font-size: root.caption-font-size;
+                placeholder: "Press Start to caption audio playing on this Mac.\nOnly system audio is captured — never the microphone.";
+            }
+        }
+
+        StatusIndicator {
+            state: root.state;
+            message: root.status;
+        }
+    }
+}

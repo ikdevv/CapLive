@@ -1,0 +1,33 @@
+import { Caption, CaptionDisplay } from "components/caption_display.slint";
+
+// Separate always-on-top window. Resizable; macOS-specific level/space behaviour is applied
+// from Rust (src/platform/macos/window.rs) because Slint's `always-on-top` alone does not
+// follow the user into full-screen spaces.
+export component FloatingWindow inherits Window {
+    title: "Live Captions";
+    always-on-top: true;
+    background: #0b0d10;
+    min-width: 320px;
+    min-height: 100px;
+    preferred-width: 720px;
+    preferred-height: 180px;
+
+    in property <[Caption]> captions;
+    in property <length> caption-font-size: 28px;
+
+    // "+" / "-" resize the text while this window is focused.
+    callback font-step(int);
+
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == "+" || e.text == "=") { root.font-step(1); return accept; }
+            if (e.text == "-" || e.text == "_") { root.font-step(-1); return accept; }
+            reject
+        }
+        CaptionDisplay {
+            captions: root.captions;
+            font-size: root.caption-font-size;
+        }
+    }
+}

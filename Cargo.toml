@@ -1,0 +1,48 @@
+[package]
+name = "live-captions"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Fully offline macOS Live Captions: ScreenCaptureKit system audio + Apple on-device speech recognition, UI in Slint"
+publish = false
+
+[dependencies]
+# Software renderer: no GPU context, lowest idle CPU/memory for a text-only UI.
+slint = { version = "1.19", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-software",
+    "software-renderer-systemfonts",
+    "raw-window-handle-06",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+raw-window-handle = "0.6"
+dispatch2 = "0.3"
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "NSString", "NSError", "NSArray", "NSLocale", "NSSet", "NSProcessInfo", "NSObject", "NSEnumerator",
+] }
+objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer"] }
+objc2-screen-capture-kit = { version = "0.3", default-features = false, features = [
+    "std", "block2", "dispatch2", "objc2-core-media", "SCStream", "SCShareableContent", "SCError",
+] }
+objc2-speech = { version = "0.3", default-features = false, features = [
+    "std", "block2", "SFSpeechRecognizer", "SFSpeechRecognitionRequest", "SFSpeechRecognitionResult",
+    "SFSpeechRecognitionTask", "SFTranscription", "SFSpeechRecognitionTaskHint", "objc2-core-media",
+] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "NSWindow", "NSResponder", "NSView",
+] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

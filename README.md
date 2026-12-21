@@ -1,105 +1,175 @@
 # Live Captions
 
-A small, offline macOS utility that shows live captions of the sound playing on your Mac,
-for deaf and hard-of-hearing people. System audio only: no microphone, no screen capture,
-no network.
+A small, fully offline macOS app that shows live captions for **whatever your Mac is playing**,
+for people who are deaf or hard of hearing.
 
-- **Capture:** ScreenCaptureKit (macOS 13+), audio output only, 16 kHz mono.
-- **Recognition:** [whisper.cpp](https://github.com/ggml-org/whisper.cpp) via `whisper-rs`,
-  Metal-accelerated on Apple Silicon. Default model `base.en`.
-- **UI:** Tauri 2 + React + TypeScript + Tailwind, a floating always-on-top window.
+* **Rust + Slint** — no WebView, no JavaScript, no Swift/Objective-C source files.
+* **ScreenCaptureKit** captures *system audio only* (never the microphone, no video frames used).
+* **Apple's on-device speech recognition** transcribes it. No third-party model, no cloud.
+* Requires **macOS 26 or newer**.
 
-## Privacy
+> **Status:** the macOS code compiles against the real bindings (`cargo check --target
+> aarch64-apple-darwin`) and the caption logic is unit-tested, but it has **not yet been run on a
+> Mac**. Phases 3–6 of the plan (audio validation, offline verification, profiling, long-session
+> soak) must be done on a real macOS 26 machine. See [Validation checklist](#validation-checklist).
 
-- No network code. The CSP only allows the local IPC channel, and no HTTP crate is a dependency.
-- Audio is held in memory only (≤ ~28 s) and never written to disk. Captions are not logged.
-- The model is a local file. The only download is `scripts/download-model.sh`, run by you at development time.
-- While capturing, the header shows a pulsing red dot and "Capturing system audio"; macOS also shows its own recording indicator.
+## Feasibility findings (read this first)
 
-## Layout
+The brief asked for `SpeechAnalyzer` / `SpeechTranscriber`. Result of the investigation:
+
+| API | Reachable from Rust without Swift? | Why |
+|---|---|---|
+| ScreenCaptureKit (`SCStream`, `SCStreamConfiguration`, `SCStreamOutput`) | **Yes** | Objective-C API; complete bindings in `objc2-screen-capture-kit`. Audio-only capture, 16 kHz mono, async delivery on our own queue. |
+| `SpeechAnalyzer`, `SpeechTranscriber` (macOS 26) | **No** | Swift-only: async/await, actors, Swift structs/`AsyncSequence`. They are not exposed in Apple's Objective-C headers, so they are not in the `objc2-speech` bindings (we grepped the generated sources: no match) and are unreachable through the Objective-C runtime. Calling them needs Swift code or a Swift-built shim — both prohibited. |
+| `SFSpeechRecognizer` (+ `SFSpeechAudioBufferRecognitionRequest`) | **Yes** | Objective-C API, fully bound in `objc2-speech`. |
+
+Per the brief, no Swift, cloud service or third-party engine was substituted. The app uses
+**`SFSpeechRecognizer` with `requiresOnDeviceRecognition = true`**, which is the only native
+route available from pure Rust. Evaluation:
+
+* **Offline guarantee** — with `requiresOnDeviceRecognition` the framework must not use Apple's
+  servers; if the on-device model for the language is missing, the app **refuses to start** and
+  explains how to install it rather than falling back to the network.
+* **Streaming** — good: `shouldReportPartialResults` gives cumulative partial results and a
+  final result; `appendAudioSampleBuffer` accepts ScreenCaptureKit's `CMSampleBuffer` directly,
+  so no audio is copied or converted by us.
+* **macOS 26 compatibility** — `SFSpeechRecognizer` is not deprecated and keeps working on 26,
+  but it is the *older* engine: accuracy and latency are generally below `SpeechAnalyzer`.
+* **Limits** — one language (the system language); recognition tasks are time-limited, so the app
+  rotates tasks (see below); silence ends a task; no word-level volatile/finalized ranges like
+  `SpeechTranscriber` provides.
+
+**Recommended alternatives if this is not accurate enough** (each needs a decision from you):
+1. Keep Rust UI/capture and add a *tiny* Swift static library exposing `SpeechAnalyzer` over a C
+   ABI (violates the "no Swift source" rule, but is the supported way to reach the new API).
+2. Wait for/contribute Objective-C-visible wrappers — Apple has not announced any.
+3. Ship a third-party on-device engine (Whisper.cpp etc.) — also prohibited by the brief.
+
+## Architecture
 
 ```
-src/                         React UI
-  components/                CaptionWindow, CaptionDisplay, CaptionControls
-  hooks/useCaptions.ts       Tauri events/commands -> React state (captionState.ts = reducer)
-src-tauri/
-  src/                       commands.rs, session.rs, settings.rs, state.rs, lib.rs
-  crates/audio/              AudioCapture interface; macos.rs (ScreenCaptureKit), unsupported.rs
-  crates/transcription/      streaming.rs (rolling window logic), whisper.rs (whisper.cpp)
-models/                      speech models (bundled into the app)
-scripts/download-model.sh
+ScreenCaptureKit (system audio, 16 kHz mono Float32, private serial queue)
+        │  CMSampleBuffer  (no copies)
+        ▼
+SFSpeechAudioBufferRecognitionRequest ──► on-device recognizer
+        │  result blocks (partial / final, tagged with task id)
+        ▼
+EventSink ─► CaptionManager (Mutex) ─► one coalesced refresh ─► Slint UI thread
+                                                        ├─ MainWindow
+                                                        └─ FloatingWindow (always on top)
 ```
 
-Audio and transcription are separate crates so the macOS-only code is isolated and the streaming
-logic can be tested anywhere.
+```
+ui/                      Slint only: main.slint, floating.slint, components/*
+src/main.rs, app.rs      window wiring, Start/Stop/Clear state machine (Idle→Starting→Running→Stopping)
+src/captions/            platform-neutral: events + CaptionManager (unit-tested)
+src/platform/macos/      screen_capture.rs  SCStream audio-only session
+                         speech_api.rs      SFSpeechRecognizer task rotation
+                         permissions.rs     Screen Recording + Speech authorization
+                         window.rs          NSWindow level / all Spaces for the floating window
+src/platform/unsupported.rs   non-macOS: returns an honest error, never fakes capture
+resources/Info.plist     usage strings, LSMinimumSystemVersion 26.0
+scripts/bundle.sh        builds "Live Captions.app" (ad-hoc signed)
+```
 
-### How streaming works
+Deviations from the suggested layout: no `audio/` buffer module (ScreenCaptureKit buffers go
+straight into the recognizer — a copy/queue would only add latency and memory), no `commands/`
+(there is no IPC layer), and `speech/` + `audio/` are folded into `platform/macos/` because
+everything in them is macOS-specific.
 
-The recognizer only sees audio that is not yet finalized (never the whole history).
+**Caption correctness.** Each recognition task has an increasing id. A *partial* replaces the
+previous partial of the same task; a *final* removes it and is appended permanently. Partials
+are always listed after finals in id order, so a late final from a rotated task can't reorder
+or duplicate text. Tasks rotate on final/error/Clear, at the first pause after 45 s, and
+forcibly at 55 s. Clear raises an id floor so the running task's cumulative partial can't bring
+cleared text back. At most 200 finalized lines are kept in memory.
 
-1. Capture → bounded queue (audio is dropped, not buffered, if recognition falls behind) → worker thread.
-2. Every 0.7 s of new speech the window is re-recognized. Words that two consecutive passes agree on
-   are **stable**; the rest are **tentative** (shown dimmer).
-3. A line becomes **final** at a sentence end (once speech continues after it), after a 0.7 s pause,
-   or when the window reaches 14 s. The window is then trimmed, keeping 0.2 s of overlap so no word is clipped;
-   repeats caused by the overlap are removed by timestamp and text.
-4. Silence is detected before recognition, so nothing runs while no audio plays.
+**Lifecycle.** Start/Stop run on worker threads (native completion handlers block); a phase
+machine refuses Start while Starting/Running/Stopping, so sessions cannot overlap. Stop ends
+capture, then recognition, and flushes the last words. Closing the window stops the session
+and releases the stream, queue and recognizer. If the system stops capture, the UI shows the
+error and tears down.
 
-Events: `audio-status-changed`, `caption-partial`, `caption-final`, `transcription-error`.
-Commands: `start_capture`, `stop_capture`, `clear_captions`, `get_status`, `get_settings`, `update_settings`.
+## Technology stack
 
-## Setup
+Rust 2021, [Slint](https://slint.dev) (winit backend, **software renderer** — no GPU context, low idle
+cost), `objc2` + `objc2-screen-capture-kit` / `objc2-speech` / `objc2-core-media` /
+`objc2-app-kit` / `block2` / `dispatch2`. No async runtime, no other dependencies.
 
-Both platforms: Rust (stable), Node 20+, pnpm, CMake, then
+## Build
+
+### macOS (target platform)
+
+Requirements: macOS 26+, **Xcode 26 command-line tools/SDK** (so ScreenCaptureKit and Speech link
+and the OS reports its real version), Rust stable (`rustup`).
 
 ```sh
-pnpm install
-scripts/download-model.sh base.en
+cargo run --release          # quick run; permissions are attributed to your terminal app
+scripts/bundle.sh            # builds target/release/Live Captions.app (recommended)
+open "target/release/Live Captions.app"
 ```
 
-### macOS (M2 MacBook): build and run
+`build.rs` embeds `resources/Info.plist` into the binary so even `cargo run` has the Speech
+usage string (macOS aborts a process that uses Speech Recognition without one).
 
-Requires macOS 13+, Xcode Command Line Tools (`xcode-select --install`) and `brew install cmake`.
+### Linux (UI development only)
+
+You can build and iterate on the Slint UI and run the caption-manager tests. Capture is **not**
+emulated: pressing Start shows "needs macOS 26".
 
 ```sh
-pnpm tauri dev      # run
-pnpm tauri build    # .app and .dmg in src-tauri/target/release/bundle
+sudo apt install libfontconfig1-dev libxkbcommon-dev libwayland-dev   # Debian/Ubuntu/Mint
+cargo test
+cargo run
 ```
 
-**Permission:** the first Start asks for *Screen & System Audio Recording* (ScreenCaptureKit needs it
-even for audio only; the app never receives video). Allow it in System Settings → Privacy & Security,
-then **quit and reopen** the app: macOS applies the permission on the next launch. With `pnpm tauri dev`
-the permission belongs to your terminal app. Unsigned/ad-hoc rebuilds may ask again.
-
-Known macOS notes:
-- The Console may log "stream output NOT found. Dropping frame": expected, since no video output is registered.
-- The window floats over normal windows and across Spaces. Floating over another app's *full-screen* Space needs an `NSPanel` and is not implemented.
-- Menu: View → Always on Top. Shortcuts: ⌘↩ start/stop, ⌘K clear, ⌘+ / ⌘− font size.
-
-### Linux (development)
-
-Install Tauri's system packages, e.g. on Mint/Ubuntu 24.04:
+Type-check the macOS code from Linux (no linking, no execution):
 
 ```sh
-sudo apt install build-essential cmake libclang-dev pkg-config libwebkit2gtk-4.1-dev \
-  libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev
-pnpm tauri dev
+rustup target add aarch64-apple-darwin
+cargo check --target aarch64-apple-darwin
 ```
 
-The UI and recognition pipeline run, but **Start reports that system audio capture is unsupported**.
-Linux capture is deliberately not implemented, and the microphone is never used as a stand-in.
-Without `libclang-dev`, set `WHISPER_DONT_GENERATE_BINDINGS=1` to use whisper-rs's bundled bindings.
+## Permissions
 
-## Tests and checks
+| Permission | Why | Prompt |
+|---|---|---|
+| Screen & System Audio Recording | ScreenCaptureKit requires it even for audio-only capture. No video is used. | System prompt on first Start; after granting, **relaunch** the app (macOS applies it to new processes). |
+| Speech Recognition | `SFSpeechRecognizer` authorization. | System prompt on first Start. |
 
-```sh
-cd src-tauri && cargo test -p captions-audio -p captions-transcription   # streaming logic, resampler, whisper helpers
-pnpm test                                                                 # caption reducer
-cd src-tauri && cargo run --release -p captions-transcription --example transcribe_wav -- \
-    ../models/ggml-base.en.bin some-16kHz-mono.wav                        # real model on a WAV, same pipeline as the app
-```
+**Not requested:** microphone (no `NSMicrophoneUsageDescription`; no microphone output or
+`captureMicrophone` is ever enabled). No audio is written to disk, no temp files, no network
+code, no analytics, nothing records in the background — capture exists only between Start and
+Stop. Denial shows an explanation with the exact Settings path.
 
-Settings live in `~/Library/Application Support/app.livecaptions.desktop`'s config dir as `settings.json`
-(`fontSize`, `alwaysOnTop`, `model`). Set `model` to another file name (e.g. `ggml-small.en.bin`)
-or an absolute path; the app looks in its app-data `models/` folder, then the bundled one. Multilingual
-models (names without `.en`) auto-detect the language.
+## Offline speech assets
+
+Recognition is on-device, but the language model must be installed once:
+**System Settings → Keyboard → Dictation → turn on and download your language**. That download
+needs internet. Afterwards captions work with networking disabled. If the model is missing the
+app says so and does not start (it never silently uses the cloud). Only the current system
+language is supported.
+
+## Validation checklist
+
+To complete on a real macOS 26 machine — **none of this has been verified yet**:
+
+- [ ] Start → play audio → captions appear; partials update in place, finals persist.
+- [ ] Microphone indicator never lights up; speaking into the mic produces no captions.
+- [ ] Airplane mode (after model install): captions still work.
+- [ ] Audio buffer format: confirm ScreenCaptureKit really delivers 16 kHz mono and
+      `appendAudioSampleBuffer` accepts it (if not, convert to `AVAudioPCMBuffer`).
+- [ ] Task rotation at ~45–55 s: no lost/duplicated words at the seam.
+- [ ] Clear mid-speech; Stop/Start repeatedly; quit while running (no leaked threads/streams).
+- [ ] 1–2 h soak: memory flat, idle CPU near zero (Activity Monitor / `leaks`).
+- [ ] Floating window stays above full-screen apps and in all Spaces.
+
+## Known limitations
+
+* `SFSpeechRecognizer`, not `SpeechAnalyzer` (see above): lower accuracy, system language only.
+* A word spoken exactly at a task-rotation seam can be split or lost.
+* ScreenCaptureKit logs "dropping frame" noise to stderr because we deliberately attach no
+  video consumer.
+* The audio of this app itself is excluded from capture.
+* Not signed/notarized; `scripts/bundle.sh` ad-hoc signs only.
+* The software renderer favours low resource use over animation smoothness.

@@ -1,7 +1,3 @@
-node_modules
-dist
-src-tauri/target
-src-tauri/gen
-models/*.bin
-models/*.part
+/target
 *.log
+.DS_Store

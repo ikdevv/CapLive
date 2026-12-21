@@ -1,0 +1,26 @@
+export enum CaptureState { idle, starting, running, stopping, error }
+
+export component StatusIndicator inherits HorizontalLayout {
+    in property <CaptureState> state;
+    in property <string> message;
+    spacing: 8px;
+    alignment: start;
+
+    Rectangle {
+        width: 10px;
+        height: 10px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 5px;
+        background: root.state == CaptureState.running ? #e5484d
+            : root.state == CaptureState.error ? #f5a524
+            : root.state == CaptureState.idle ? #6b7280 : #3b82f6;
+    }
+
+    Text {
+        text: root.message;
+        color: #c9ced6;
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
