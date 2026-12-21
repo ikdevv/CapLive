@@ -68,7 +68,7 @@ src/platform/macos/      audio_tap.rs       Core Audio system tap + aggregate de
                          permissions.rs     Speech authorization
                          window.rs          NSWindow level / all Spaces for the caption panel
 src/platform/unsupported.rs   non-macOS: returns an honest error, never fakes capture
-resources/Info.plist     usage strings, LSMinimumSystemVersion 26.0
+resources/                Info.plist (usage strings, min macOS 26), AppIcon.png (1024 px; bundle.sh builds the .icns)
 scripts/bundle.sh        builds "CapLive.app" (ad-hoc signed)
 ```
 

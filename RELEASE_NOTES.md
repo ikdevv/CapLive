@@ -1,4 +1,4 @@
-Fourth beta: system audio now uses a Core Audio tap, so only the "System Audio Recording Only" permission is needed (no screen access). New single-panel UI, fixed layout. Still untested end-to-end on a Mac.
+Fifth beta: adds the CapLive app icon. Otherwise unchanged from v0.0.4beta (Core Audio tap, single caption panel + settings window). Still untested end-to-end on a Mac.
 
 **Beta: the macOS capture and speech pipeline compiles and links on macOS 26 in CI but has not been run end-to-end on a real Mac yet.** Expect rough edges and please report what you see.
 

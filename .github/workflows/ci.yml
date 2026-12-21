@@ -49,6 +49,7 @@ jobs:
           APP="target/release/CapLive.app"
           codesign --verify --strict "$APP"
           plutil -lint "$APP/Contents/Info.plist"
+          test -s "$APP/Contents/Resources/AppIcon.icns"
           # Info.plist must also be embedded in the bare binary (needed for `cargo run`).
           otool -s __TEXT __info_plist "$APP/Contents/MacOS/caplive" | grep -q Contents
           # No microphone entitlement/usage string may ever appear.
