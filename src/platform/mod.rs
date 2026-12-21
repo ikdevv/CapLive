@@ -4,9 +4,9 @@
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub use macos::{make_window_floating, next_task_floor, start_session, Session};
+pub use macos::{diagnostics, make_window_floating, next_task_floor, start_session, Session};
 
 #[cfg(not(target_os = "macos"))]
 mod unsupported;
 #[cfg(not(target_os = "macos"))]
-pub use unsupported::{make_window_floating, next_task_floor, start_session, Session};
+pub use unsupported::{diagnostics, make_window_floating, next_task_floor, start_session, Session};

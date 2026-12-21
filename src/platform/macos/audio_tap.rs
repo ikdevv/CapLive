@@ -38,6 +38,7 @@ use objc2_core_audio_types::{AudioBufferList, AudioStreamBasicDescription, Audio
 use objc2_core_foundation::{CFDictionary, CFRetained, CFString};
 use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString, NSUUID};
 
+use super::diag;
 use super::speech_api::Recognizer;
 use crate::captions::events::{Event, EventSink};
 
@@ -145,6 +146,10 @@ impl Capture {
         let format: AudioStreamBasicDescription = property(tap, kAudioTapPropertyFormat)
             .map_err(|s| format!("Could not read the tap format (error {s})."))?;
         let rate = format.mSampleRate;
+        diag::set_format(format!(
+            "{} Hz, {} ch, {}-bit, flags {:#x}",
+            rate, format.mChannelsPerFrame, format.mBitsPerChannel, format.mFormatFlags
+        ));
         // SAFETY: valid arguments; returns None only for unsupported formats.
         let pcm_format = unsafe {
             AVAudioFormat::initWithCommonFormat_sampleRate_channels_interleaved(
@@ -221,12 +226,23 @@ impl Capture {
                     return;
                 }
                 let buffer = list.mBuffers[0];
-                let frames = (buffer.mDataByteSize as usize) / std::mem::size_of::<f32>();
-                if frames == 0 || buffer.mData.is_null() {
+                let channels = (buffer.mNumberChannels as usize).max(1);
+                let total = (buffer.mDataByteSize as usize) / std::mem::size_of::<f32>();
+                if total < channels || buffer.mData.is_null() {
                     return;
                 }
-                // SAFETY: mData points at `frames` f32 samples (the tap format is Float32).
-                let samples = unsafe { std::slice::from_raw_parts(buffer.mData as *const f32, frames) };
+                // SAFETY: mData points at `total` f32 samples (the tap format is Float32).
+                let raw = unsafe { std::slice::from_raw_parts(buffer.mData as *const f32, total) };
+                // Mono is used as-is; if the device ever hands us interleaved channels, average them.
+                let mixed: Vec<f32>;
+                let samples: &[f32] = if channels == 1 {
+                    raw
+                } else {
+                    mixed = raw.chunks_exact(channels).map(|f| f.iter().sum::<f32>() / channels as f32).collect();
+                    &mixed
+                };
+                diag::CALLBACKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                diag::FRAMES.fetch_add(samples.len() as u64, std::sync::atomic::Ordering::Relaxed);
 
                 if let Some(pcm) = unsafe { pcm_from(&pcm_format, samples) } {
                     recognizer.append(&pcm);
@@ -235,6 +251,7 @@ impl Capture {
                 let p = samples.iter().fold(peak.get(), |m, s| m.max(s.abs()));
                 peak.set(p);
                 if last_report.get().elapsed() >= SIGNAL_EVERY {
+                    diag::PEAK_MILLI.store((p * 1000.0) as u32, std::sync::atomic::Ordering::Relaxed);
                     events(Event::Signal(p > SIGNAL_THRESHOLD));
                     peak.set(0.0);
                     last_report.set(Instant::now());

@@ -19,3 +19,7 @@ pub fn next_task_floor() -> u64 {
 }
 
 pub fn make_window_floating(_window: &slint::Window) {}
+
+pub fn diagnostics() -> String {
+    String::new()
+}

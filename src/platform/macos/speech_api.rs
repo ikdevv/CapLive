@@ -19,6 +19,7 @@ use objc2_speech::{
     SFSpeechRecognitionTaskHint, SFSpeechRecognizer,
 };
 
+use super::diag;
 use crate::captions::events::{Event, EventSink, SpeechEvent};
 
 /// Rotate at the next natural pause once a task is this old...
@@ -148,6 +149,7 @@ Open System Settings → Keyboard → Dictation, turn Dictation on and download 
 
     fn new_task(self: &Arc<Self>) -> Current {
         let id = NEXT_TASK.fetch_add(1, Ordering::AcqRel);
+        diag::TASKS.fetch_add(1, Ordering::Relaxed);
         // SAFETY: configuring a request we exclusively own.
         let request = unsafe {
             let r = SFSpeechAudioBufferRecognitionRequest::new();
@@ -167,14 +169,20 @@ Open System Settings → Keyboard → Dictation, turn Dictation on and download 
             let error = unsafe { error.as_ref() };
 
             let mut ended = error.is_some();
+            if let Some(e) = error {
+                diag::ERRORS.fetch_add(1, Ordering::Relaxed);
+                diag::set_last_error(format!("{} (code {})", e.localizedDescription(), e.code()));
+            }
             if let Some(result) = result {
                 let (text, is_final) = unsafe {
                     (result.bestTranscription().formattedString().to_string(), result.isFinal())
                 };
                 if is_final {
+                    diag::FINALS.fetch_add(1, Ordering::Relaxed);
                     ended = true;
                     sink(Event::Speech(SpeechEvent::Final { task: id, text }));
                 } else {
+                    diag::PARTIALS.fetch_add(1, Ordering::Relaxed);
                     if let Some(this) = weak.upgrade() {
                         this.note_partial(id, &text);
                     }

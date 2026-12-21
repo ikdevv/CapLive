@@ -6,13 +6,14 @@ export component SettingsWindow inherits Window {
     always-on-top: true;
     background: #14171c;
     preferred-width: 380px;
-    preferred-height: 270px;
+    preferred-height: 360px;
     min-width: 340px;
 
     in property <length> caption-font-size;
     in property <bool> can-clear;
     in property <CaptureState> state;
     in property <string> status;
+    in property <string> diagnostics;
 
     callback font-step(int);
     callback clear();
@@ -43,6 +44,13 @@ export component SettingsWindow inherits Window {
         }
 
         StatusIndicator { state: root.state; message: root.status; }
+
+        if root.diagnostics != "": Text {
+            text: root.diagnostics;
+            color: #8b95a5;
+            font-size: 10px;
+            wrap: word-wrap;
+        }
 
         Text {
             text: "Only system audio is captured, never the microphone. Speech is recognised on this Mac; nothing is uploaded or stored.";

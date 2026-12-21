@@ -7,6 +7,7 @@
 
 mod permissions;
 mod audio_tap;
+mod diag;
 mod speech_api;
 mod window;
 
@@ -14,6 +15,7 @@ use crate::captions::events::EventSink;
 
 pub use window::make_window_floating;
 
+pub use diag::summary as diagnostics;
 pub use speech_api::next_task_floor;
 
 /// A running capture + recognition pipeline.
@@ -29,6 +31,7 @@ pub struct Session {
 unsafe impl Send for Session {}
 
 pub fn start_session(sink: EventSink) -> Result<Session, String> {
+    diag::reset();
     permissions::ensure_speech_access()?;
 
     let speech = speech_api::Recognizer::start(sink.clone())?;

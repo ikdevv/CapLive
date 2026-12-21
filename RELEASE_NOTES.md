@@ -1,4 +1,4 @@
-Fifth beta: adds the CapLive app icon. Otherwise unchanged from v0.0.4beta (Core Audio tap, single caption panel + settings window). Still untested end-to-end on a Mac.
+Sixth beta: adds live diagnostics (shown in Settings, and in the panel if no captions appear after 10 s) and averages multi-channel tap audio to mono. Still untested end-to-end on a Mac.
 
 **Beta: the macOS capture and speech pipeline compiles and links on macOS 26 in CI but has not been run end-to-end on a real Mac yet.** Expect rough edges and please report what you see.
 

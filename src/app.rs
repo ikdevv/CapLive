@@ -22,6 +22,8 @@ slint::include_modules!();
 const DEFAULT_FONT: f32 = 28.0;
 const MIN_FONT: f32 = 14.0;
 const MAX_FONT: f32 = 96.0;
+/// Seconds of running without any caption before diagnostics appear in the panel.
+const DIAG_AFTER_SECS: u32 = 10;
 const RUNNING: &str = "Captioning system audio · on-device · offline";
 /// Seconds of pure silence before suggesting a permission problem.
 const SILENCE_WARN_AFTER: u32 = 6;
@@ -49,6 +51,11 @@ struct App {
     generation: RefCell<u64>,
     /// Consecutive seconds without any audio while Running.
     silent_secs: Cell<u32>,
+    /// Seconds since the current session started running.
+    running_secs: Cell<u32>,
+    /// True while the panel notice shows diagnostics instead of a normal message.
+    diag_shown: Cell<bool>,
+    ticker: slint::Timer,
 }
 
 thread_local! {
@@ -79,6 +86,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
         phase: RefCell::new(Phase::Idle),
         generation: RefCell::new(0),
         silent_secs: Cell::new(0),
+        running_secs: Cell::new(0),
+        diag_shown: Cell::new(false),
+        ticker: slint::Timer::default(),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
 
@@ -93,6 +103,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
         slint::CloseRequestResponse::HideWindow
     });
 
+    app.ticker.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(1), || {
+        with_app(|a| a.tick())
+    });
     app.apply_font();
     app.panel.show()?;
     platform::make_window_floating(app.panel.window());
@@ -111,11 +124,33 @@ pub fn run() -> Result<(), slint::PlatformError> {
 impl App {
     /// `message` goes to the settings window; the panel only shows it when the user needs to act.
     fn set_state(&self, state: CaptureState, message: &str) {
+        self.diag_shown.set(false);
         self.panel.set_state(state);
         self.settings.set_state(state);
         self.settings.set_status(SharedString::from(message));
         let show = matches!(state, CaptureState::Starting | CaptureState::Error) || message == NO_SIGNAL;
         self.panel.set_notice(SharedString::from(if show { message } else { "" }));
+    }
+
+    /// Once a second: refresh diagnostics, and if a running session has produced no captions
+    /// for a while, show the counters in the panel so the cause can be read off the screen.
+    fn tick(&self) {
+        if !matches!(*self.phase.borrow(), Phase::Running(_)) {
+            return;
+        }
+        let secs = self.running_secs.get() + 1;
+        self.running_secs.set(secs);
+        let diagnostics = platform::diagnostics();
+        self.settings.set_diagnostics(SharedString::from(diagnostics.as_str()));
+
+        let no_captions = self.manager.lock().unwrap().lines().is_empty();
+        if no_captions && secs >= DIAG_AFTER_SECS && self.silent_secs.get() < SILENCE_WARN_AFTER {
+            self.diag_shown.set(true);
+            self.panel.set_notice(SharedString::from(format!("No captions yet.\n{diagnostics}")));
+        } else if self.diag_shown.get() && !no_captions {
+            self.diag_shown.set(false);
+            self.panel.set_notice(SharedString::new());
+        }
     }
 
     fn toggle(self: &Rc<Self>) {
@@ -184,6 +219,7 @@ impl App {
             Ok(session) => {
                 *self.phase.borrow_mut() = Phase::Running(session);
                 self.silent_secs.set(0);
+                self.running_secs.set(0);
                 self.set_state(CaptureState::Running, RUNNING);
             }
             Err(_) if was_cancelled => self.stopped(None),
