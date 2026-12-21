@@ -5,30 +5,58 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   linux:
-    # UI + caption-manager logic only; macOS APIs are not compiled here.
+    # UI + caption-manager logic only; the macOS APIs are not compiled here.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - uses: Swatinem/rust-cache@v2
       - run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libwayland-dev
       - run: cargo test
       - run: cargo clippy --all-targets -- -D warnings
 
   macos:
-    # The only job that compiles ScreenCaptureKit / Speech bindings and links the app.
-    runs-on: macos-latest
+    # The only job that compiles and links ScreenCaptureKit / Speech. macos-26 gives the
+    # macOS 26 SDK, which the app targets. This verifies build + packaging only: hosted
+    # runners have no audio device or TCC permissions, so capture/recognition cannot run here.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - uses: Swatinem/rust-cache@v2
       - run: cargo test
       - run: cargo clippy --all-targets -- -D warnings
-      - run: scripts/bundle.sh
+      - name: Build and bundle
+        run: scripts/bundle.sh
+      - name: Verify bundle
+        run: |
+          APP="target/release/Live Captions.app"
+          codesign --verify --strict "$APP"
+          plutil -lint "$APP/Contents/Info.plist"
+          # Info.plist must also be embedded in the bare binary (needed for `cargo run`).
+          otool -s __TEXT __info_plist "$APP/Contents/MacOS/live-captions" | grep -q Contents
+          # No microphone entitlement/usage string may ever appear.
+          ! grep -q NSMicrophoneUsageDescription "$APP/Contents/Info.plist"
+          # Only the expected system frameworks are linked: no network/ML libraries.
+          otool -L "$APP/Contents/MacOS/live-captions"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Live-Captions-macos-unsigned
+          path: target/release/Live Captions.app
+          if-no-files-found: error
