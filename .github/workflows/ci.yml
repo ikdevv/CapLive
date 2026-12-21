@@ -49,7 +49,7 @@ jobs:
 
   macos:
     # The only job that compiles ScreenCaptureKit and builds the real app.
-    runs-on: macos-14
+    runs-on: macos-latest
     needs: [frontend, rust-linux]
     steps:
       - uses: actions/checkout@v4
