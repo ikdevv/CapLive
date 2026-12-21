@@ -9,7 +9,7 @@ impl Session {
 }
 
 pub fn start_session(_sink: EventSink) -> Result<Session, String> {
-    Err("System-audio captioning needs macOS 26 or newer (ScreenCaptureKit + Apple Speech). \
+    Err("System-audio captioning needs macOS 26 or newer (Core Audio tap + Apple Speech). \
          This build only supports UI development on this platform."
         .into())
 }

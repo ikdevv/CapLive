@@ -1,0 +1,54 @@
+import { Button } from "std-widgets.slint";
+import { CaptureState, StatusIndicator } from "components/status_indicator.slint";
+
+export component SettingsWindow inherits Window {
+    title: "CapLive Settings";
+    always-on-top: true;
+    background: #14171c;
+    preferred-width: 380px;
+    preferred-height: 270px;
+    min-width: 340px;
+
+    in property <length> caption-font-size;
+    in property <bool> can-clear;
+    in property <CaptureState> state;
+    in property <string> status;
+
+    callback font-step(int);
+    callback clear();
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 16px;
+
+        Text { text: "Caption text size"; color: #e6e9ef; font-size: 13px; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button { text: "A−"; clicked => { root.font-step(-1); } }
+            Text {
+                text: round(root.caption-font-size / 1px) + " px";
+                color: #c9ced6;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+                min-width: 56px;
+            }
+            Button { text: "A+"; clicked => { root.font-step(1); } }
+        }
+
+        Text { text: "Captions"; color: #e6e9ef; font-size: 13px; font-weight: 600; }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: "Clear captions"; enabled: root.can-clear; clicked => { root.clear(); } }
+        }
+
+        StatusIndicator { state: root.state; message: root.status; }
+
+        Text {
+            text: "Only system audio is captured, never the microphone. Speech is recognised on this Mac; nothing is uploaded or stored.";
+            color: #6b7280;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+    }
+}

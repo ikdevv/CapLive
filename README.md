@@ -4,7 +4,7 @@ A small, fully offline macOS app that shows live captions for **whatever your Ma
 for people who are deaf or hard of hearing.
 
 * **Rust + Slint** — no WebView, no JavaScript, no Swift/Objective-C source files.
-* **ScreenCaptureKit** captures *system audio only* (never the microphone, no video frames used).
+* A **Core Audio process tap** captures *system audio only* — never the microphone, and it needs no screen access (only the "System Audio Recording Only" permission).
 * **Apple's on-device speech recognition** transcribes it. No third-party model, no cloud.
 * Requires **macOS 26 or newer**.
 
@@ -19,7 +19,7 @@ The brief asked for `SpeechAnalyzer` / `SpeechTranscriber`. Result of the invest
 
 | API | Reachable from Rust without Swift? | Why |
 |---|---|---|
-| ScreenCaptureKit (`SCStream`, `SCStreamConfiguration`, `SCStreamOutput`) | **Yes** | Objective-C API; complete bindings in `objc2-screen-capture-kit`. Audio-only capture, 16 kHz mono, async delivery on our own queue. |
+| Core Audio process tap (`CATapDescription`, `AudioHardwareCreateProcessTap`, aggregate device + IO block) | **Yes** | C/Objective-C API; complete bindings in `objc2-core-audio`. Global mono mix-down of all system audio, delivered on our own queue. Chosen over ScreenCaptureKit because ScreenCaptureKit always requires the *Screen* Recording permission. |
 | `SpeechAnalyzer`, `SpeechTranscriber` (macOS 26) | **No** | Swift-only: async/await, actors, Swift structs/`AsyncSequence`. They are not exposed in Apple's Objective-C headers, so they are not in the `objc2-speech` bindings (we grepped the generated sources: no match) and are unreachable through the Objective-C runtime. Calling them needs Swift code or a Swift-built shim — both prohibited. |
 | `SFSpeechRecognizer` (+ `SFSpeechAudioBufferRecognitionRequest`) | **Yes** | Objective-C API, fully bound in `objc2-speech`. |
 
@@ -31,8 +31,8 @@ route available from pure Rust. Evaluation:
   servers; if the on-device model for the language is missing, the app **refuses to start** and
   explains how to install it rather than falling back to the network.
 * **Streaming** — good: `shouldReportPartialResults` gives cumulative partial results and a
-  final result; `appendAudioSampleBuffer` accepts ScreenCaptureKit's `CMSampleBuffer` directly,
-  so no audio is copied or converted by us.
+  final result; `appendAudioPCMBuffer` accepts the tap's PCM directly,
+  so the only copy is one `memcpy` into an `AVAudioPCMBuffer` per callback; the recognizer does any resampling.
 * **macOS 26 compatibility** — `SFSpeechRecognizer` is not deprecated and keeps working on 26,
   but it is the *older* engine: accuracy and latency are generally below `SpeechAnalyzer`.
 * **Limits** — one language (the system language); recognition tasks are time-limited, so the app
@@ -48,31 +48,31 @@ route available from pure Rust. Evaluation:
 ## Architecture
 
 ```
-ScreenCaptureKit (system audio, 16 kHz mono Float32, private serial queue)
-        │  CMSampleBuffer  (no copies)
+Core Audio tap (global mono mix-down, private aggregate device, private queue)
+        │  AVAudioPCMBuffer  (one copy)
         ▼
 SFSpeechAudioBufferRecognitionRequest ──► on-device recognizer
         │  result blocks (partial / final, tagged with task id)
         ▼
 EventSink ─► CaptionManager (Mutex) ─► one coalesced refresh ─► Slint UI thread
-                                                        ├─ MainWindow
-                                                        └─ FloatingWindow (always on top)
+                                                        ├─ CaptionWindow (the app: always-on-top panel, ▶/⏸ + ⚙ icons)
+                                                        └─ SettingsWindow (text size, clear captions, status)
 ```
 
 ```
-ui/                      Slint only: main.slint, floating.slint, components/*
-src/main.rs, app.rs      window wiring, Start/Stop/Clear state machine (Idle→Starting→Running→Stopping)
+ui/                      Slint only: caption_window.slint, settings_window.slint, components/*, icons/*.svg
+src/main.rs, app.rs      window wiring, Play/Pause + Clear state machine (Idle→Starting→Running→Stopping)
 src/captions/            platform-neutral: events + CaptionManager (unit-tested)
-src/platform/macos/      screen_capture.rs  SCStream audio-only session
+src/platform/macos/      audio_tap.rs       Core Audio system tap + aggregate device
                          speech_api.rs      SFSpeechRecognizer task rotation
-                         permissions.rs     Screen Recording + Speech authorization
-                         window.rs          NSWindow level / all Spaces for the floating window
+                         permissions.rs     Speech authorization
+                         window.rs          NSWindow level / all Spaces for the caption panel
 src/platform/unsupported.rs   non-macOS: returns an honest error, never fakes capture
 resources/Info.plist     usage strings, LSMinimumSystemVersion 26.0
 scripts/bundle.sh        builds "CapLive.app" (ad-hoc signed)
 ```
 
-Deviations from the suggested layout: no `audio/` buffer module (ScreenCaptureKit buffers go
+Deviations from the suggested layout: no `audio/` buffer module (the tap's buffers go
 straight into the recognizer — a copy/queue would only add latency and memory), no `commands/`
 (there is no IPC layer), and `speech/` + `audio/` are folded into `platform/macos/` because
 everything in them is macOS-specific.
@@ -93,14 +93,14 @@ error and tears down.
 ## Technology stack
 
 Rust 2021, [Slint](https://slint.dev) (winit backend, **software renderer** — no GPU context, low idle
-cost), `objc2` + `objc2-screen-capture-kit` / `objc2-speech` / `objc2-core-media` /
+cost), `objc2` + `objc2-core-audio` / `objc2-speech` / `objc2-avf-audio` /
 `objc2-app-kit` / `block2` / `dispatch2`. No async runtime, no other dependencies.
 
 ## Build
 
 ### macOS (target platform)
 
-Requirements: macOS 26+, **Xcode 26 command-line tools/SDK** (so ScreenCaptureKit and Speech link
+Requirements: macOS 26+, **Xcode 26 command-line tools/SDK** (so Core Audio taps and Speech link
 and the OS reports its real version), Rust stable (`rustup`).
 
 ```sh
@@ -134,11 +134,11 @@ cargo check --target aarch64-apple-darwin
 
 | Permission | Why | Prompt |
 |---|---|---|
-| Screen & System Audio Recording | ScreenCaptureKit requires it even for audio-only capture. No video is used. | System prompt on first Start; after granting, **relaunch** the app (macOS applies it to new processes). |
+| System Audio Recording Only | Core Audio tap. Cannot see the screen. | System prompt on first Start. There is no API to pre-check it: if it is denied, macOS delivers *silence*, and after ~6 s the status line says no audio is arriving and where to enable it. |
 | Speech Recognition | `SFSpeechRecognizer` authorization. | System prompt on first Start. |
 
 **Not requested:** microphone (no `NSMicrophoneUsageDescription`; no microphone output or
-`captureMicrophone` is ever enabled). No audio is written to disk, no temp files, no network
+no input stream is ever opened). No audio is written to disk, no temp files, no network
 code, no analytics, nothing records in the background — capture exists only between Start and
 Stop. Denial shows an explanation with the exact Settings path.
 
@@ -157,19 +157,18 @@ To complete on a real macOS 26 machine — **none of this has been verified yet*
 - [ ] Start → play audio → captions appear; partials update in place, finals persist.
 - [ ] Microphone indicator never lights up; speaking into the mic produces no captions.
 - [ ] Airplane mode (after model install): captions still work.
-- [ ] Audio buffer format: confirm ScreenCaptureKit really delivers 16 kHz mono and
-      `appendAudioSampleBuffer` accepts it (if not, convert to `AVAudioPCMBuffer`).
+- [ ] Confirm the tap's mono Float32 buffers are recognised and produce captions.
 - [ ] Task rotation at ~45–55 s: no lost/duplicated words at the seam.
 - [ ] Clear mid-speech; Stop/Start repeatedly; quit while running (no leaked threads/streams).
 - [ ] 1–2 h soak: memory flat, idle CPU near zero (Activity Monitor / `leaks`).
-- [ ] Floating window stays above full-screen apps and in all Spaces.
+- [ ] Caption panel stays above full-screen apps and in all Spaces.
 
 ## Known limitations
 
 * `SFSpeechRecognizer`, not `SpeechAnalyzer` (see above): lower accuracy, system language only.
 * A word spoken exactly at a task-rotation seam can be split or lost.
-* ScreenCaptureKit logs "dropping frame" noise to stderr because we deliberately attach no
-  video consumer.
-* The audio of this app itself is excluded from capture.
+* The tap follows the default output device chosen at Start; switching speakers/headphones
+  mid-session may require Stop → Start.
+* Needs macOS 14.4+ for Core Audio taps (the app targets 26+).
 * Not signed/notarized; `scripts/bundle.sh` ad-hoc signs only.
 * The software renderer favours low resource use over animation smoothness.

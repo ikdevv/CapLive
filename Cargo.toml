@@ -23,15 +23,18 @@ block2 = "0.6"
 raw-window-handle = "0.6"
 dispatch2 = "0.3"
 objc2-foundation = { version = "0.3", default-features = false, features = [
-    "std", "NSString", "NSError", "NSArray", "NSLocale", "NSSet", "NSProcessInfo", "NSObject", "NSEnumerator",
+    "std", "NSString", "NSError", "NSArray", "NSLocale", "NSSet", "NSObject", "NSEnumerator",
+    "NSDictionary", "NSValue", "NSUUID",
 ] }
-objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer"] }
-objc2-screen-capture-kit = { version = "0.3", default-features = false, features = [
-    "std", "block2", "dispatch2", "objc2-core-media", "SCStream", "SCShareableContent", "SCError",
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDictionary", "CFString"] }
+objc2-core-audio = "0.3"
+objc2-core-audio-types = "0.3"
+objc2-avf-audio = { version = "0.3", default-features = false, features = [
+    "std", "AVAudioBuffer", "AVAudioFormat", "AVAudioTypes",
 ] }
 objc2-speech = { version = "0.3", default-features = false, features = [
     "std", "block2", "SFSpeechRecognizer", "SFSpeechRecognitionRequest", "SFSpeechRecognitionResult",
-    "SFSpeechRecognitionTask", "SFTranscription", "SFSpeechRecognitionTaskHint", "objc2-core-media",
+    "SFSpeechRecognitionTask", "SFTranscription", "SFSpeechRecognitionTaskHint", "objc2-avf-audio",
 ] }
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std", "NSWindow", "NSResponder", "NSView",

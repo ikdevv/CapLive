@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::AnyThread;
-use objc2_core_media::CMSampleBuffer;
+use objc2_avf_audio::AVAudioPCMBuffer;
 use objc2_foundation::{NSError, NSLocale};
 use objc2_speech::{
     SFSpeechAudioBufferRecognitionRequest, SFSpeechRecognitionResult, SFSpeechRecognitionTask,
@@ -94,13 +94,13 @@ Open System Settings → Keyboard → Dictation, turn Dictation on and download 
     }
 
     /// Feeds one audio buffer to the active task; rotates the task when it is due.
-    pub fn append(self: &Arc<Self>, buffer: &CMSampleBuffer) {
+    pub fn append(self: &Arc<Self>, buffer: &AVAudioPCMBuffer) {
         let due = {
             let guard = self.current.lock().unwrap();
             let Some(cur) = guard.as_ref() else { return };
             // Appended under the lock so `rotate` can never end this request mid-append.
-            // SAFETY: valid request and sample buffer; the call only enqueues the audio.
-            unsafe { cur.request.appendAudioSampleBuffer(buffer) };
+            // SAFETY: valid request and PCM buffer; the call only enqueues the audio.
+            unsafe { cur.request.appendAudioPCMBuffer(buffer) };
             let age = cur.started.elapsed();
             age > HARD_ROTATE_AFTER || (age > SOFT_ROTATE_AFTER && cur.last_change.elapsed() > PAUSE)
         };

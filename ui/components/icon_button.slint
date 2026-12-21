@@ -1,0 +1,23 @@
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    width: 32px;
+    height: 28px;
+    border-radius: 6px;
+    background: ta.has-hover && root.enabled ? #2b313b : transparent;
+    opacity: root.enabled ? 1.0 : 0.4;
+
+    Image {
+        source: root.icon;
+        colorize: #e6e9ef;
+        width: 16px;
+        height: 16px;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if (root.enabled) { root.clicked(); } }
+    }
+}

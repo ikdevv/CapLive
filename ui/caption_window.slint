@@ -1,0 +1,87 @@
+import { Caption, CaptionDisplay } from "components/caption_display.slint";
+import { CaptureState } from "components/status_indicator.slint";
+import { IconButton } from "components/icon_button.slint";
+
+// The app's main window: a resizable, always-on-top caption panel shown at launch.
+// macOS-specific level/Spaces behaviour is applied from Rust (platform/macos/window.rs).
+export component CaptionWindow inherits Window {
+    title: "CapLive";
+    always-on-top: true;
+    background: #0b0d10;
+    min-width: 360px;
+    min-height: 120px;
+    preferred-width: 720px;
+    preferred-height: 200px;
+
+    in property <[Caption]> captions;
+    in property <CaptureState> state: CaptureState.idle;
+    /// Message for starting / error / "no audio" situations; empty when all is well.
+    in property <string> notice;
+    in property <length> caption-font-size: 28px;
+
+    callback toggle();
+    callback open-settings();
+    callback font-step(int);
+
+    property <bool> active: root.state == CaptureState.running || root.state == CaptureState.starting;
+    property <bool> busy: root.state == CaptureState.stopping;
+
+    // "+" / "-" resize the text while the panel is focused.
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == "+" || e.text == "=") { root.font-step(1); return accept; }
+            if (e.text == "-" || e.text == "_") { root.font-step(-1); return accept; }
+            reject
+        }
+
+        VerticalLayout {
+            // Header: status dot + icons, top right.
+            HorizontalLayout {
+                height: 34px;
+                padding-left: 12px;
+                padding-right: 8px;
+                padding-top: 3px;
+                spacing: 4px;
+
+                Rectangle {
+                    width: 10px;
+                    height: 10px;
+                    y: 12px;
+                    border-radius: 5px;
+                    background: root.state == CaptureState.running ? #e5484d
+                        : root.state == CaptureState.error ? #f5a524
+                        : root.state == CaptureState.idle ? #6b7280 : #3b82f6;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                IconButton {
+                    icon: root.active ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+                    enabled: !root.busy;
+                    clicked => { root.toggle(); }
+                }
+                IconButton {
+                    icon: @image-url("icons/settings.svg");
+                    clicked => { root.open-settings(); }
+                }
+            }
+
+            if root.notice != "": HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-bottom: 6px;
+                Text {
+                    text: root.notice;
+                    wrap: word-wrap;
+                    font-size: 12px;
+                    color: root.state == CaptureState.error ? #f5a524 : #9aa4b2;
+                }
+            }
+
+            CaptionDisplay {
+                captions: root.captions;
+                font-size: root.caption-font-size;
+                placeholder: root.state == CaptureState.running ? "Listening…" : "Press ▶ to caption the audio playing on this Mac.";
+            }
+        }
+    }
+}

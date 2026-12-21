@@ -1,35 +1,13 @@
-//! TCC permissions. Exactly two are needed, and the microphone is not one of them:
-//!  * Screen & System Audio Recording — required by ScreenCaptureKit, even audio-only.
-//!  * Speech Recognition — required by SFSpeechRecognizer.
+//! TCC permissions. Exactly two are needed; the microphone and the screen are not among them:
+//!  * System Audio Recording Only — prompted by macOS itself when the Core Audio tap starts
+//!    (there is no public API to pre-check it; `audio_tap` reports silence instead).
+//!  * Speech Recognition — requested here, required by SFSpeechRecognizer.
 
 use std::sync::mpsc;
 use std::time::Duration;
 
 use block2::RcBlock;
 use objc2_speech::{SFSpeechRecognizer, SFSpeechRecognizerAuthorizationStatus};
-
-#[link(name = "CoreGraphics", kind = "framework")]
-extern "C" {
-    fn CGPreflightScreenCaptureAccess() -> bool;
-    fn CGRequestScreenCaptureAccess() -> bool;
-}
-
-pub const SCREEN_DENIED: &str = "Screen & System Audio Recording access is required to hear system audio \
-(no video is captured). Allow it in System Settings → Privacy & Security → Screen & System Audio Recording, \
-then restart CapLive.";
-
-/// Shows the system prompt the first time. macOS only applies a fresh grant to a new process,
-/// so a `false` here means "grant it, then relaunch".
-pub fn ensure_screen_capture_access() -> Result<(), String> {
-    // SAFETY: plain C functions without preconditions.
-    unsafe {
-        if CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() {
-            Ok(())
-        } else {
-            Err(SCREEN_DENIED.into())
-        }
-    }
-}
 
 pub fn ensure_speech_access() -> Result<(), String> {
     // SAFETY: class method without preconditions.

@@ -1,14 +1,12 @@
-//! macOS 26+ pipeline: ScreenCaptureKit (audio only) → SFSpeechRecognizer (on-device).
+//! macOS 26+ pipeline: Core Audio system tap → SFSpeechRecognizer (on-device).
 //!
-//! Audio path, with no intermediate copies on our side:
-//!   SCStream (16 kHz mono Float32, resampled by the system)
-//!     → CMSampleBuffer on a private serial queue
-//!     → SFSpeechAudioBufferRecognitionRequest.appendAudioSampleBuffer
+//! Audio path:
+//!   global mono process tap → AVAudioPCMBuffer (one copy) → appendAudioPCMBuffer
 //!
 //! Why SFSpeechRecognizer and not SpeechAnalyzer: see README ("Feasibility findings").
 
 mod permissions;
-mod screen_capture;
+mod audio_tap;
 mod speech_api;
 mod window;
 
@@ -21,21 +19,20 @@ pub use speech_api::next_task_floor;
 /// A running capture + recognition pipeline.
 pub struct Session {
     // Field order matters for drop: stop capture before tearing down recognition.
-    capture: Option<screen_capture::Capture>,
+    capture: Option<audio_tap::Capture>,
     speech: Option<std::sync::Arc<speech_api::Recognizer>>,
 }
 
-// SAFETY: the wrapped Objective-C objects (SCStream, SFSpeech*) are documented as usable from
+// SAFETY: the wrapped Objective-C objects (Core Audio objects, SFSpeech*) are documented as usable from
 // any thread; they are only ever driven from one place at a time (start worker → UI-owned
 // `Phase` → stop worker), never concurrently.
 unsafe impl Send for Session {}
 
 pub fn start_session(sink: EventSink) -> Result<Session, String> {
     permissions::ensure_speech_access()?;
-    permissions::ensure_screen_capture_access()?;
 
     let speech = speech_api::Recognizer::start(sink.clone())?;
-    let capture = match screen_capture::Capture::start(speech.clone(), sink) {
+    let capture = match audio_tap::Capture::start(speech.clone(), sink) {
         Ok(c) => c,
         Err(e) => {
             speech.stop(false);

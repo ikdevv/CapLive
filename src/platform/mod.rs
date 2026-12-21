@@ -1,4 +1,4 @@
-//! Platform seam. Everything that touches ScreenCaptureKit / Speech lives under `macos`.
+//! Platform seam. Everything that touches Core Audio / Speech lives under `macos`.
 //! Other platforms get an honest "unsupported" error — there is no emulation of capture.
 
 #[cfg(target_os = "macos")]
