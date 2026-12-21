@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build # type-check + bundle
+      - run: pnpm test
+
+  rust-linux:
+    # Audio + transcription crates only: no WebKitGTK needed. Exercises the
+    # streaming logic, resampler and the "unsupported platform" backend.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Test (with whisper.cpp)
+        working-directory: src-tauri
+        run: cargo test -p captions-audio -p captions-transcription
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy -p captions-audio -p captions-transcription --all-targets
+
+  macos:
+    # The only job that compiles ScreenCaptureKit and builds the real app.
+    runs-on: macos-14
+    needs: [frontend, rust-linux]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      - name: Download speech model (checksum-verified)
+        run: scripts/download-model.sh base.en
+      - name: Build app (unsigned)
+        run: pnpm tauri build --bundles app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Live-Captions-macos-unsigned
+          path: src-tauri/target/release/bundle/macos/*.app
+          if-no-files-found: error
