@@ -20,7 +20,7 @@ jobs:
     # UI + caption-manager logic only; the macOS APIs are not compiled here.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -35,7 +35,7 @@ jobs:
     # runners have no audio device or TCC permissions, so capture/recognition cannot run here.
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -55,7 +55,7 @@ jobs:
           ! grep -q NSMicrophoneUsageDescription "$APP/Contents/Info.plist"
           # Only the expected system frameworks are linked: no network/ML libraries.
           otool -L "$APP/Contents/MacOS/live-captions"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Live-Captions-macos-unsigned
           path: target/release/Live Captions.app
