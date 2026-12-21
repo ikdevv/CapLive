@@ -1,4 +1,4 @@
-First public beta of the Rust + Slint rewrite of Live Captions.
+Second beta of the Rust + Slint rewrite of Live Captions (same code as v0.0.1beta, rebuilt with the app version set to 0.0.1).
 
 **Beta: the macOS capture and speech pipeline compiles and links on macOS 26 in CI but has not been run end-to-end on a real Mac yet.** Expect rough edges and please report what you see.
 
