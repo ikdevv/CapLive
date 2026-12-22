@@ -25,10 +25,6 @@ const MAX_FONT: f32 = 96.0;
 /// Seconds of running without any caption before diagnostics appear in the panel.
 const DIAG_AFTER_SECS: u32 = 10;
 const RUNNING: &str = "Captioning system audio · on-device · offline";
-/// Seconds of pure silence before suggesting a permission problem.
-const SILENCE_WARN_AFTER: u32 = 6;
-const NO_SIGNAL: &str = "Running, but no audio is arriving. Play something — or allow CapLive under \
-Privacy & Security → Screen & System Audio Recording → System Audio Recording Only.";
 
 enum Phase {
     Idle,
@@ -49,8 +45,6 @@ struct App {
     phase: RefCell<Phase>,
     /// Identifies the current start attempt so late events from an old session are ignored.
     generation: RefCell<u64>,
-    /// Consecutive seconds without any audio while Running.
-    silent_secs: Cell<u32>,
     /// Seconds since the current session started running.
     running_secs: Cell<u32>,
     /// True while the panel notice shows diagnostics instead of a normal message.
@@ -85,7 +79,6 @@ pub fn run() -> Result<(), slint::PlatformError> {
         refresh_pending: Arc::new(AtomicBool::new(false)),
         phase: RefCell::new(Phase::Idle),
         generation: RefCell::new(0),
-        silent_secs: Cell::new(0),
         running_secs: Cell::new(0),
         diag_shown: Cell::new(false),
         ticker: slint::Timer::default(),
@@ -128,7 +121,7 @@ impl App {
         self.panel.set_state(state);
         self.settings.set_state(state);
         self.settings.set_status(SharedString::from(message));
-        let show = matches!(state, CaptureState::Starting | CaptureState::Error) || message == NO_SIGNAL;
+        let show = matches!(state, CaptureState::Starting | CaptureState::Error);
         self.panel.set_notice(SharedString::from(if show { message } else { "" }));
     }
 
@@ -144,7 +137,7 @@ impl App {
         self.settings.set_diagnostics(SharedString::from(diagnostics.as_str()));
 
         let no_captions = self.manager.lock().unwrap().lines().is_empty();
-        if no_captions && secs >= DIAG_AFTER_SECS && self.silent_secs.get() < SILENCE_WARN_AFTER {
+        if no_captions && secs >= DIAG_AFTER_SECS {
             self.diag_shown.set(true);
             self.panel.set_notice(SharedString::from(format!("No captions yet.\n{diagnostics}")));
         } else if self.diag_shown.get() && !no_captions {
@@ -218,7 +211,6 @@ impl App {
             }
             Ok(session) => {
                 *self.phase.borrow_mut() = Phase::Running(session);
-                self.silent_secs.set(0);
                 self.running_secs.set(0);
                 self.set_state(CaptureState::Running, RUNNING);
             }
@@ -268,24 +260,6 @@ impl App {
         }
     }
 
-    /// Once-a-second report from the capture: is any audio arriving?
-    fn signal(&self, generation: u64, has_audio: bool) {
-        if generation != *self.generation.borrow() || !matches!(*self.phase.borrow(), Phase::Running(_)) {
-            return;
-        }
-        if has_audio {
-            if self.silent_secs.replace(0) >= SILENCE_WARN_AFTER {
-                self.set_state(CaptureState::Running, RUNNING);
-            }
-        } else {
-            let silent = self.silent_secs.get() + 1;
-            self.silent_secs.set(silent);
-            if silent == SILENCE_WARN_AFTER {
-                self.set_state(CaptureState::Running, NO_SIGNAL);
-            }
-        }
-    }
-
     fn clear(self: &Rc<Self>) {
         // Floor first: tasks created by the restart below get ids >= floor and stay visible.
         let floor = platform::next_task_floor();
@@ -307,7 +281,6 @@ impl App {
                     post_to_ui(|app| app.refresh());
                 }
             }
-            Event::Signal(has_audio) => post_to_ui(move |app| app.signal(generation, has_audio)),
             Event::Failed(message) => post_to_ui(move |app| app.failed(generation, message)),
         })
     }

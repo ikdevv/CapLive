@@ -19,8 +19,6 @@ pub enum Event {
     Speech(SpeechEvent),
     /// The capture/recognition pipeline died on its own (e.g. stream stopped by the system).
     Failed(String),
-    /// Once a second: is any audio actually arriving? (A denied tap delivers silence, not an error.)
-    Signal(bool),
 }
 
 /// Called from arbitrary native threads; must not block.

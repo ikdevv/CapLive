@@ -35,7 +35,7 @@ pub fn start_session(sink: EventSink) -> Result<Session, String> {
     permissions::ensure_speech_access()?;
 
     let speech = speech_api::Recognizer::start(sink.clone())?;
-    let capture = match audio_tap::Capture::start(speech.clone(), sink) {
+    let capture = match audio_tap::Capture::start(speech.clone()) {
         Ok(c) => c,
         Err(e) => {
             speech.stop(false);

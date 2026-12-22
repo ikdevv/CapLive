@@ -134,7 +134,7 @@ cargo check --target aarch64-apple-darwin
 
 | Permission | Why | Prompt |
 |---|---|---|
-| System Audio Recording Only | Core Audio tap. Cannot see the screen. | System prompt on first Start. There is no API to pre-check it: if it is denied, macOS delivers *silence*, and after ~6 s the status line says no audio is arriving and where to enable it. |
+| System Audio Recording Only | Core Audio tap. Cannot see the screen. | System prompt on first Start. There is no API to pre-check it: if it is denied, macOS delivers *silence* instead of an error — if captions stay empty, the diagnostics shown after 10 s (and in Settings) reveal that the peak level is 0. |
 | Speech Recognition | `SFSpeechRecognizer` authorization. | System prompt on first Start. |
 
 **Not requested:** microphone (no `NSMicrophoneUsageDescription`; no microphone output or

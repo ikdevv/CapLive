@@ -40,12 +40,9 @@ use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString, NSUUID};
 
 use super::diag;
 use super::speech_api::Recognizer;
-use crate::captions::events::{Event, EventSink};
 
-/// How often we report whether any audio is arriving (see `Event::Signal`).
+/// How often the peak level shown in the diagnostics is refreshed.
 const SIGNAL_EVERY: Duration = Duration::from_secs(1);
-/// Peak amplitude (0..1) above which we call it "audio present".
-const SIGNAL_THRESHOLD: f32 = 1e-4;
 
 const HINT: &str = "Allow CapLive in System Settings → Privacy & Security → Screen & System Audio \
 Recording → System Audio Recording Only.";
@@ -125,7 +122,7 @@ fn cstr_key(key: &std::ffi::CStr) -> Retained<NSString> {
 }
 
 impl Capture {
-    pub fn start(recognizer: Arc<Recognizer>, events: EventSink) -> Result<Self, String> {
+    pub fn start(recognizer: Arc<Recognizer>) -> Result<Self, String> {
         // 1. A global tap, mixed down to mono, excluding nothing. Unmuted: the user keeps hearing it.
         // SAFETY: standard Core Audio tap setup on objects we own.
         let (tap, tap_uid) = unsafe {
@@ -252,7 +249,6 @@ impl Capture {
                 peak.set(p);
                 if last_report.get().elapsed() >= SIGNAL_EVERY {
                     diag::PEAK_MILLI.store((p * 1000.0) as u32, std::sync::atomic::Ordering::Relaxed);
-                    events(Event::Signal(p > SIGNAL_THRESHOLD));
                     peak.set(0.0);
                     last_report.set(Instant::now());
                 }
