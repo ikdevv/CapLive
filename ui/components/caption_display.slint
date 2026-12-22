@@ -1,22 +1,25 @@
 export struct Caption { text: string, is-final: bool }
 
 // Shows finalized lines in white and the in-flight preliminary line dimmed.
-// The viewport is bound to the bottom, so the newest caption is always visible.
 export component CaptionDisplay inherits Rectangle {
     in property <[Caption]> captions;
     in property <length> font-size: 28px;
     in property <string> placeholder: "";
     background: #0b0d10;
 
+    // Newest caption always sits at the bottom edge. While everything fits, the text is
+    // bottom-aligned; once it overflows, the viewport follows the end of the content.
     flick := Flickable {
         interactive: false;
-        content-height: col.preferred-height + 24px;
-        content-y: min(0px, self.height - self.content-height);
+        content-height: max(self.height, col.preferred-height + 24px);
+        content-y: self.height - self.content-height;
 
         col := VerticalLayout {
             x: 16px;
             y: 12px;
             width: flick.width - 32px;
+            height: flick.content-height - 24px;
+            alignment: end;
             spacing: root.font-size * 0.4;
 
             for c in root.captions: Text {

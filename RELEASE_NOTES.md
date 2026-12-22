@@ -1,4 +1,4 @@
-Seventh beta: removes the "no audio is arriving" message (the 10-second diagnostics block stays). Otherwise unchanged from v0.0.6beta. Still untested end-to-end on a Mac.
+Eighth beta: fixes captions being cut off at the bottom edge — the newest caption now stays pinned to the bottom and the view auto-scrolls as text arrives. Otherwise unchanged from v0.0.7beta. Still untested end-to-end on a Mac.
 
 **Beta: the macOS capture and speech pipeline compiles and links on macOS 26 in CI but has not been run end-to-end on a real Mac yet.** Expect rough edges and please report what you see.
 
